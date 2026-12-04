@@ -5,9 +5,7 @@ from setuptools import find_packages, setup
 from setuptools.extension import Extension
 from Cython.Build import cythonize
 
-is_macos = sys.platform == "darwin"
-
-extra_compile_args = [
+extra_compile_args = ["/O2"] if sys.platform == "win32" else [
     "-O3",
     "-fPIC",
     "-fvisibility=hidden",
@@ -18,15 +16,12 @@ extra_compile_args = [
 
 extra_link_args = []
 
-if not is_macos:
+if sys.platform.startswith("linux"):
     # Linux-only flags
     extra_link_args += [
         "-Wl,--gc-sections",
         "-Wl,--strip-all"
     ]
-else:
-    # macOS-safe alternatives (strip done manually later)
-    pass  # macOS will error on unknown linker flags
 
 # Define extension
 ext = Extension(
@@ -55,12 +50,14 @@ setup(
         nthreads=4,
     ),
     packages=find_packages(),
+    install_requires=["cryptography>=40.0.4", "rich>=13.0.0"],
     zip_safe=False,
 )
 
-try:
-    so_file = next(p for p in os.listdir('.') if p.startswith("codeenigma_runtime") and p.endswith(".so"))
-    print(f"Stripping binary: {so_file}")
-    subprocess.run(["strip", "-x", so_file], check=True)
-except Exception as e:
-    print(f"[Warning] Could not strip shared object: {e}")
+if sys.platform != "win32" and "build_ext" in sys.argv:
+    try:
+        so_file = next(p for p in os.listdir('.') if p.startswith("codeenigma_runtime") and p.endswith(".so"))
+        print(f"Stripping binary: {so_file}")
+        subprocess.run(["strip", "-x", so_file], check=True)
+    except (OSError, StopIteration, subprocess.CalledProcessError) as e:
+        print(f"[Warning] Could not strip shared object: {e}")

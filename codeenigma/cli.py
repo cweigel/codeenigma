@@ -16,6 +16,7 @@ from codeenigma.orchestrator import Orchestrator
 from codeenigma.private import NONCE, SECRET_KEY
 from codeenigma.runtime.cython.builder import CythonRuntimeBuilder
 from codeenigma.strategies import CodeEnigmaObfuscationStrategy
+from codeenigma.wheel import WheelObfuscator
 
 app = typer.Typer(
     name="codeenigma",
@@ -45,7 +46,7 @@ def display_banner():
 @app.command()
 def obfuscate(
     module_path: str = typer.Argument(
-        ..., help="Path to the Python module to obfuscate"
+        ..., help="Path to a Python module directory or a platform-independent wheel"
     ),
     expiration_date: str = typer.Option(
         None,
@@ -62,7 +63,7 @@ def obfuscate(
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed output"),
 ):
-    """Obfuscate a Python module and its dependencies."""
+    """Obfuscate a Python module directory or a platform-independent wheel."""
     display_banner()
 
     module_path = Path(module_path)
@@ -72,9 +73,10 @@ def obfuscate(
         )
         raise typer.Exit(1)
 
-    if not module_path.is_dir():
+    is_wheel = module_path.is_file() and module_path.suffix == ".whl"
+    if not module_path.is_dir() and not is_wheel:
         console.print(
-            "[bold red]Error: Module path must be a directory containing Python files[/bold red]"
+            "[bold red]Error: Module path must be a directory containing Python files or a .whl file[/bold red]"
         )
         raise typer.Exit(1)
 
@@ -103,7 +105,8 @@ def obfuscate(
 
     r = CythonRuntimeBuilder(strategy, bundler, extensions)
 
-    o = Orchestrator(Path(module_path), strategy, r, output_dir=Path(output_dir))
+    orchestrator = WheelObfuscator if is_wheel else Orchestrator
+    o = orchestrator(module_path, strategy, r, output_dir=Path(output_dir))
 
     try:
         if verbose:

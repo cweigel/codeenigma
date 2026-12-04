@@ -1,10 +1,11 @@
 import os
 import platform
 import shutil
+import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from string import Template
-from typing import Optional
 
 import rich
 
@@ -20,7 +21,7 @@ class CythonRuntimeBuilder(IRuntimeBuilder):
         self,
         strategy: BaseObfuscationStrategy,
         bundler: IBundler,
-        extensions: Optional[Sequence[IExtension]] = None,
+        extensions: Sequence[IExtension] | None = None,
     ):
         super().__init__(strategy, bundler, extensions=extensions)
 
@@ -71,10 +72,25 @@ class CythonRuntimeBuilder(IRuntimeBuilder):
         with open(runtime_pyx_path, "w", encoding="utf-8") as f:
             code = self.strategy.get_runtime_code()
 
-            for extension in self.extensions:
+            for extension in self.extensions or ():
                 code += extension.get_code()
 
             f.write(code)
+
+    def build_wheel(self, output_dir: Path) -> Path:
+        """Build a natively tagged runtime wheel for embedding in an input wheel."""
+        output_dir.mkdir(parents=True, exist_ok=True)
+        self.prepare_runtime_code(output_dir / "codeenigma_runtime.pyx")
+        self.create_cython_setup(output_dir)
+        subprocess.run(
+            [sys.executable, "setup.py", "bdist_wheel"],
+            cwd=output_dir,
+            check=True,
+        )
+        wheels = list((output_dir / "dist").glob("*.whl"))
+        if len(wheels) != 1:
+            raise RuntimeError("Expected exactly one compiled runtime wheel")
+        return wheels[0]
 
     def build(self, output_dir: Path):
         """Builds the runtime package"""

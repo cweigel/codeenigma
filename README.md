@@ -70,10 +70,32 @@ To obfuscate a Python module:
 codeenigma obfuscate /path/to/your/module
 ```
 
+You can also obfuscate a platform-independent wheel built by uv, Poetry,
+setuptools, Hatch, or any other wheel builder:
+
+```bash
+uv build --wheel
+codeenigma obfuscate dist/my_package-1.0.0-py3-none-any.whl -o protected_dist
+```
+
+CodeEnigma extracts the wheel and applies the same obfuscation and expiration
+options to its Python files. It preserves package resources, entry points, and
+distribution metadata, embeds the compiled runtime, adds its runtime dependencies,
+and regenerates the wheel's file hashes. Existing wheel signatures are removed
+because the contents have changed.
+
+The output is a single platform-specific wheel for the Python interpreter, ABI,
+and operating system running CodeEnigma (for example,
+`my_package-1.0.0-cp312-cp312-win_amd64.whl`). Install it with pip or uv as usual;
+no separate runtime wheel is needed. A C compiler suitable for building Python
+extensions is required. Build separately on each target platform and Python
+version. Only pure-Python `*-none-any.whl` inputs are accepted; the original build
+backend and project sources are not required.
+
 ### Command Line Options
 
 - `--expiration`, `-e`: Set an expiration date for the obfuscated code (YYYY-MM-DD)
-- `--output`, `-o`, `--dist`: Specify output directory (default: 'dist')
+- `--output`, `-o`, `--dist`: Specify output directory (default: 'cedist')
 - `--verbose`, `-v`: Show detailed output
 
 #### Examples
