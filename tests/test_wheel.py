@@ -15,6 +15,7 @@ from unittest.mock import Mock
 from zipfile import ZipFile, ZipInfo
 
 import pytest
+from packaging.requirements import Requirement
 from typer.testing import CliRunner
 
 from codeenigma.bundler.poetry import PoetryBundler
@@ -27,6 +28,10 @@ from codeenigma.wheel import WheelObfuscator
 
 DIST_INFO = "wheel_example-1.0.0.dist-info"
 TAG = "cp312-cp312-win_amd64"
+LONG_REQUIREMENT = (
+    "uvloop==0.23.0; platform_python_implementation != 'PyPy' and "
+    "sys_platform != 'cygwin' and sys_platform != 'win32'"
+)
 
 
 @pytest.fixture
@@ -60,6 +65,8 @@ def wheel(tmp_path):
             "Metadata-Version: 2.4\nName: wheel-example\nVersion: 1.0.0\n"
             "Requires-Python: >=3.11\nRequires-Dist: click>=8\n"
             "Provides-Extra: test\nRequires-Dist: pytest; extra == 'test'\n"
+            f"Requires-Dist: {LONG_REQUIREMENT}\n"
+            "Author: Ren\u00e9 Example\n"
             "\nExample description.\n",
         )
         archive.writestr(
@@ -142,7 +149,7 @@ def test_repackages_wheel(wheel, strategy, runtime, tmp_path):
         assert archive.read("wheel_example-1.0.0.data/scripts/example.py").startswith(
             b"#!python\n"
         )
-        metadata = BytesParser(policy=policy.default).parsebytes(
+        metadata = BytesParser(policy=policy.compat32).parsebytes(
             archive.read(f"{DIST_INFO}/METADATA")
         )
         assert metadata["Name"] == "wheel-example"
@@ -151,9 +158,14 @@ def test_repackages_wheel(wheel, strategy, runtime, tmp_path):
         assert metadata.get_all("Requires-Dist") == [
             "click>=8",
             "pytest; extra == 'test'",
+            LONG_REQUIREMENT,
             "cryptography>=40.0.4",
             "rich>=13.0.0",
         ]
+        for requirement in metadata.get_all("Requires-Dist"):
+            assert "\n" not in requirement
+            Requirement(requirement)
+        assert b"Author: Ren\xc3\xa9 Example\n" in archive.read(f"{DIST_INFO}/METADATA")
         wheel_metadata = archive.read(f"{DIST_INFO}/WHEEL").decode()
         assert "Root-Is-Purelib: false" in wheel_metadata
         assert f"Tag: {TAG}" in wheel_metadata

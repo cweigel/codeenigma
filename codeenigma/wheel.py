@@ -119,7 +119,12 @@ class WheelObfuscator(Orchestrator):
             for requirement in runtime_metadata.get_all("Requires-Dist", []):
                 if requirement not in metadata.get_all("Requires-Dist", []):
                     metadata["Requires-Dist"] = requirement
-            (dist_info / "METADATA").write_bytes(metadata.as_bytes())
+            # Core metadata headers must not be folded like email headers.
+            (dist_info / "METADATA").write_bytes(
+                metadata.as_bytes(
+                    policy=policy.default.clone(max_line_length=0, utf8=True)
+                )
+            )
             return tags[0]
 
     def _pack(self, root: Path, dist_info: Path, tag: str) -> Path:
@@ -129,7 +134,9 @@ class WheelObfuscator(Orchestrator):
         metadata["Tag"] = tag
         metadata["Root-Is-Purelib"] = "false"
         metadata["Generator"] = f"codeenigma {__version__}"
-        (dist_info / "WHEEL").write_bytes(metadata.as_bytes())
+        (dist_info / "WHEEL").write_bytes(
+            metadata.as_bytes(policy=policy.default.clone(max_line_length=0, utf8=True))
+        )
         for signature in ("RECORD.jws", "RECORD.p7s"):
             (dist_info / signature).unlink(missing_ok=True)
 
